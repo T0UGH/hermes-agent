@@ -216,6 +216,7 @@ DEFAULT_CONTEXT_LENGTHS = {
     "zai-org/GLM-5": 202752,
 }
 
+
 _CONTEXT_LENGTH_KEYS = (
     "context_length",
     "context_window",
@@ -1202,12 +1203,13 @@ def get_model_context_length(
     1b. AWS Bedrock static table (must precede custom-endpoint probe)
     2. Active endpoint metadata (/models for explicit custom endpoints)
     3. Local server query (for local endpoints)
-    4. Anthropic /v1/models API (API-key users only, not OAuth)
-    5. OpenRouter live API metadata
-    6. Nous suffix-match via OpenRouter cache
-    7. models.dev registry lookup (provider-aware)
+    4. Provider-specific local fallbacks
+    5. Anthropic /v1/models API (API-key users only, not OAuth)
+    6. Provider-aware registry lookup / special provider handling
+    7. OpenRouter live API metadata
     8. Thin hardcoded defaults (broad family patterns)
-    9. Default fallback (128K)
+    9. Local server query as a last resort
+    10. Default fallback (128K)
     """
     # 0. Explicit config override — user knows best
     if config_context_length is not None and isinstance(config_context_length, int) and config_context_length > 0:
@@ -1262,7 +1264,7 @@ def get_model_context_length(
     # Known providers (Copilot, OpenAI, Anthropic, etc.) skip this — their
     # /models endpoint may report a provider-imposed limit (e.g. Copilot
     # returns 128k) instead of the model's full context (400k).  models.dev
-    # has the correct per-provider values and is checked at step 5+.
+    # has the correct per-provider values and is checked later.
     if _is_custom_endpoint(base_url) and not _is_known_provider_base_url(base_url):
         endpoint_metadata = fetch_endpoint_model_metadata(base_url, api_key=api_key)
         matched = endpoint_metadata.get(model)
@@ -1295,7 +1297,7 @@ def get_model_context_length(
             )
             return DEFAULT_FALLBACK_CONTEXT
 
-    # 4. Anthropic /v1/models API (only for regular API keys, not OAuth)
+    # 5. Anthropic /v1/models API (only for regular API keys, not OAuth)
     if provider == "anthropic" or (
         base_url and base_url_hostname(base_url) == "api.anthropic.com"
     ):
@@ -1349,7 +1351,7 @@ def get_model_context_length(
         if ctx:
             return ctx
 
-    # 6. OpenRouter live API metadata (provider-unaware fallback)
+    # 7. OpenRouter live API metadata (provider-unaware fallback)
     metadata = fetch_model_metadata()
     if model in metadata:
         return metadata[model].get("context_length", 128000)
