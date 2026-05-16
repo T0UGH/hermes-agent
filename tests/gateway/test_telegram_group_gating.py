@@ -140,6 +140,26 @@ def test_config_bridges_telegram_group_settings(monkeypatch, tmp_path):
     assert __import__("os").environ["TELEGRAM_FREE_RESPONSE_CHATS"] == "-123"
 
 
+def test_config_bridges_feishu_reply_to_mode_off(monkeypatch, tmp_path):
+    hermes_home = tmp_path / ".hermes"
+    hermes_home.mkdir()
+    (hermes_home / "config.yaml").write_text(
+        "feishu:\n"
+        "  reply_to_mode: off\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("HERMES_HOME", str(hermes_home))
+    monkeypatch.delenv("FEISHU_REPLY_TO_MODE", raising=False)
+
+    config = load_gateway_config()
+
+    fs_cfg = config.platforms.get(Platform.FEISHU)
+    assert fs_cfg is not None
+    assert fs_cfg.reply_to_mode == "off"
+
+
+
 def test_config_bridges_telegram_ignored_threads(monkeypatch, tmp_path):
     hermes_home = tmp_path / ".hermes"
     hermes_home.mkdir()

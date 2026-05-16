@@ -570,6 +570,11 @@ def load_gateway_config() -> GatewayConfig:
                     )
                 if "reply_prefix" in platform_cfg:
                     bridged["reply_prefix"] = platform_cfg["reply_prefix"]
+                if "reply_to_mode" in platform_cfg:
+                    # YAML 1.1 parses bare `off` as boolean False; PlatformConfig
+                    # expects the string enum used by adapters: off/first/all.
+                    _rtm = platform_cfg["reply_to_mode"]
+                    bridged["reply_to_mode"] = "off" if _rtm is False else str(_rtm).lower()
                 if "require_mention" in platform_cfg:
                     bridged["require_mention"] = platform_cfg["require_mention"]
                 if "free_response_channels" in platform_cfg:
@@ -602,6 +607,9 @@ def load_gateway_config() -> GatewayConfig:
                 if not isinstance(extra, dict):
                     extra = {}
                     plat_data["extra"] = extra
+                reply_to_mode = bridged.pop("reply_to_mode", None)
+                if reply_to_mode is not None:
+                    plat_data["reply_to_mode"] = reply_to_mode
                 extra.update(bridged)
 
             # Slack settings → env vars (env vars take precedence)
@@ -1135,6 +1143,13 @@ def _apply_env_overrides(config: GatewayConfig) -> None:
                 chat_id=feishu_home,
                 name=os.getenv("FEISHU_HOME_CHANNEL_NAME", "Home"),
             )
+
+    # Reply threading mode for Feishu/Lark (off/first/all)
+    feishu_reply_mode = os.getenv("FEISHU_REPLY_TO_MODE", "").lower()
+    if feishu_reply_mode in ("off", "first", "all"):
+        if Platform.FEISHU not in config.platforms:
+            config.platforms[Platform.FEISHU] = PlatformConfig()
+        config.platforms[Platform.FEISHU].reply_to_mode = feishu_reply_mode
 
     # WeCom (Enterprise WeChat)
     wecom_bot_id = os.getenv("WECOM_BOT_ID")
